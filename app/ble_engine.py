@@ -64,6 +64,7 @@ async def _ble_engine():
                         continue
 
                     await _TICKS[mode](client)
+                    await asyncio.sleep(0.05) # throttle to 20hz to not flood time slots
 
         except Exception:
             pass   # BleakError, OSError, etc. — retry below
