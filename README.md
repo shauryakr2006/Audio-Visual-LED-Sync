@@ -1,6 +1,6 @@
 # Audio-Visual-LED-Sync 🎨✨
 
-###NOTE: Readme and codebase is of v3.6.1 and no yet updated
+### NOTE: Readme and codebase is of v3.6.1 and not yet updated
 
 > **Sync your single-colour LED strip to music, screen content, and dynamic effects with real-time responsiveness.**
 
