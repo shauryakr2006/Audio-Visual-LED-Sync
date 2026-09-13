@@ -1,5 +1,7 @@
 # Audio-Visual-LED-Sync 🎨✨
 
+###NOTE: Readme and codebase is of v3.6.1 and no yet updated
+
 > **Sync your single-colour LED strip to music, screen content, and dynamic effects with real-time responsiveness.**
 
 Transform any ELK-BLEDOM RGB LED strip into an immersive audio-visual display. Control brightness, speed, and colour in real time with a sleek Windows desktop app featuring global hotkeys, presets, and advanced syncing algorithms.
