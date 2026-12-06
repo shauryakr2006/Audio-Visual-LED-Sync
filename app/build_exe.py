@@ -94,6 +94,7 @@ HIDDEN_IMPORTS = [
     "hotkeys",
     "auto_trigger",
     "tray",
+    "onboarding",
     "gui",
 ]
 

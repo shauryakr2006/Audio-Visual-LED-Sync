@@ -76,11 +76,49 @@ _TICKS = {
 }
 
 
+class _NullClient:
+    """No-op BLE client so Digital Twin & Audio Visualizer work without hardware."""
+    is_connected = False
+
+    async def write_gatt_char(self, *_args, **_kwargs):
+        return False
+
+
+async def _step_mode(client, prev_mode: str | None) -> str:
+    """Sync audio engine on mode change and run one tick for the active mode."""
+    mode = gs("mode")
+    if mode != prev_mode:
+        if prev_mode == M_MUSIC:
+            stop_audio()
+        if mode == M_MUSIC:
+            start_audio()
+        prev_mode = mode
+
+    if state._flash_test_req and getattr(client, "is_connected", False):
+        state._flash_test_req = False
+        from effects import _write
+        for col in ((255, 255, 255), (0, 255, 140), (255, 255, 255), (0, 0, 0)):
+            await _write(client, *col)
+            await asyncio.sleep(0.18)
+        return prev_mode
+
+    if not gs("strip_on"):
+        from effects import _write
+        await _write(client, 0, 0, 0)
+        await asyncio.sleep(0.10)
+        return prev_mode
+
+    await _TICKS.get(mode, tick_solid)(client)
+    return prev_mode
+
+
 async def _ble_engine():
+    import time
     state._ble_ok = False
     init_mss()
-    retry     = 2.0
-    prev_mode = None
+    retry       = 2.0
+    prev_mode   = None
+    null_client = _NullClient()
 
     while state._running:
         target_mac = gs("mac_address")
@@ -92,23 +130,7 @@ async def _ble_engine():
                     state._status_cb("connected")
 
                 while state._running and client.is_connected and gs("mac_address") == target_mac:
-                    mode = gs("mode")
-
-                    # Start/stop audio on mode transitions
-                    if mode != prev_mode:
-                        if prev_mode == M_MUSIC:
-                            stop_audio()
-                        if mode == M_MUSIC:
-                            start_audio()
-                        prev_mode = mode
-
-                    if not gs("strip_on"):
-                        from effects import _write
-                        await _write(client, 0, 0, 0)
-                        await asyncio.sleep(0.10)
-                        continue
-
-                    await _TICKS.get(mode, tick_solid)(client)
+                    prev_mode = await _step_mode(client, prev_mode)
 
         except Exception:
             pass   # BleakError, OSError, etc. — retry below
@@ -117,7 +139,10 @@ async def _ble_engine():
         if state._status_cb:
             state._status_cb("disconnected")
         if state._running:
-            await asyncio.sleep(retry)
+            # Keep Digital Twin & audio visualizer alive in Preview Mode while waiting
+            deadline = time.monotonic() + retry
+            while state._running and time.monotonic() < deadline and gs("mac_address") == target_mac:
+                prev_mode = await _step_mode(null_client, prev_mode)
             retry = min(retry * 1.5, 30.0)
 
     stop_audio()

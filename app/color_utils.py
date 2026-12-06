@@ -37,6 +37,36 @@ def get_win_accent() -> str:
 WIN_ACCENT = get_win_accent()
 
 
+def enable_dpi_awareness() -> None:
+    """Enable per-monitor HiDPI awareness on Windows so Tk renders crisply."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            import ctypes
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def apply_dark_titlebar(win) -> None:
+    """Ask Windows 10/11 DWM to render the window titlebar in dark mode."""
+    try:
+        import ctypes
+        win.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+        val = ctypes.c_int(1)
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / Win10 1903+)
+            res = ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                hwnd, attr, ctypes.byref(val), ctypes.sizeof(val)
+            )
+            if res == 0:
+                break
+    except Exception:
+        pass
+
+
 # ── Primitive helpers ─────────────────────────────────────────────────────────
 
 def clip255(x: float) -> int:

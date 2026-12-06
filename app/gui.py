@@ -22,12 +22,13 @@ import audio_engine
 import album_art as _album_art_mod
 from auto_trigger import startup_get, startup_set
 from ble_engine import scan_led_strips
-from color_utils import (WIN_ACCENT, apply_color_temp, kelvin_to_gains,
-                         push_color_history, rgb_to_hex)
+from color_utils import (WIN_ACCENT, apply_color_temp, apply_dark_titlebar,
+                         kelvin_to_gains, push_color_history, rgb_to_hex)
 from config import (EFFECT_MODES, LED_MODES, M_BREATHE, M_CANDLE, M_MUSIC,
                     M_SOLID, M_SYNC, M_WAVE,
                     MODE_LABEL, gs, save_as_defaults, ss)
 from hotkeys import hotkeys_ok
+from onboarding import OnboardingWizard
 
 # ── Convenience alias so the legacy name works inside this file ───────────────
 _hex = rgb_to_hex
@@ -52,10 +53,10 @@ C = dict(
     vu_mids = "#00e06c",
     vu_high = "#5cb3ff",
 )
-FM = ("Consolas", 10)
+FM = ("Segoe UI", 10)
 FS = ("Consolas",  8)
-FL = ("Consolas",  9, "bold")
-FT = ("Consolas", 14, "bold")
+FL = ("Segoe UI",  9, "bold")
+FT = ("Segoe UI", 13, "bold")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -70,10 +71,11 @@ class GestoBridge(tk.Tk):
         state._app       = self
 
         self.title("Audio-Visual-LED-Sync")
-        self.geometry("900x640")
-        self.minsize(840, 560)
+        self.geometry("940x680")
+        self.minsize(860, 590)
         self.resizable(True, True)
         self.configure(bg=C["bg"])
+        apply_dark_titlebar(self)
 
         # ── Configure ttk styles ONCE (not per slider call) ───────────────────
         sty = ttk.Style()
@@ -93,10 +95,21 @@ class GestoBridge(tk.Tk):
 
         self._build_ui()
         self._poll_ble()
+        self._twin_update()
+        if not gs("onboarding_done"):
+            self.after(350, self._open_onboarding)
         # ── Close-button behaviour ─────────────────────────────────────────────
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-    # ── BLE status ────────────────────────────────────────────────────────────
+    def _open_onboarding(self, _=None):
+        def _on_mac(addr: str):
+            try:
+                self._mac_var.set(addr)
+            except AttributeError:
+                pass
+        OnboardingWizard(self, on_mac_selected=_on_mac)
+
+    # ── BLE status & Live Telemetry Pill ──────────────────────────────────────
     def _cb_status(self, s):
         try:
             self.after(0, self._apply_status, s)
@@ -104,14 +117,29 @@ class GestoBridge(tk.Tk):
             pass
 
     def _apply_status(self, s):
-        self._stat.set("● Connected" if s == "connected" else "● Reconnecting…")
-        self._stat_lbl.config(fg=C["accent"] if s == "connected" else C["dim"])
+        if s == "connected":
+            self._refresh_telemetry_pill()
+        else:
+            self._stat.set("● Preview Mode (Reconnecting…)")
+            self._stat_lbl.config(fg=C["acc3"])
+
+    def _refresh_telemetry_pill(self):
+        if state._ble_ok:
+            lat = state._ble_latency_ms
+            hz  = state._pkt_rate
+            drops = state._pkt_drops
+            txt = f"● BLE {lat:.0f}ms · {hz:.0f} Hz"
+            if drops > 0:
+                txt += f"  ⚠ {drops}"
+            self._stat.set(txt)
+            self._stat_lbl.config(fg=C["accent"])
+        else:
+            self._stat.set("● Preview Mode (No Strip)")
+            self._stat_lbl.config(fg=C["acc3"])
 
     def _poll_ble(self):
-        if state._ble_ok:
-            self._stat.set("● Connected")
-            self._stat_lbl.config(fg=C["accent"])
-        self.after(3000, self._poll_ble)
+        self._refresh_telemetry_pill()
+        self.after(500, self._poll_ble)
 
     def _hk_set_brightness(self, b: int):
         self._br.set(b)
@@ -131,9 +159,35 @@ class GestoBridge(tk.Tk):
                  fg=C["text"]).pack(side=tk.LEFT, pady=12)
         tk.Label(hdr, text=" v4.0", font=FS, bg=C["panel"],
                  fg=C["dim"]).pack(side=tk.LEFT, pady=18)
-        self._stat_lbl = tk.Label(hdr, textvariable=self._stat, font=FS,
-                                   bg=C["panel"], fg=C["dim"])
-        self._stat_lbl.pack(side=tk.RIGHT, padx=18)
+
+        # Live Health / Telemetry Pill (clickable → Hardware Settings)
+        pill = tk.Frame(hdr, bg=C["panel2"], padx=10, pady=4,
+                        highlightthickness=1, highlightbackground=C["border"],
+                        cursor="hand2")
+        pill.pack(side=tk.RIGHT, padx=16, pady=10)
+        self._stat_lbl = tk.Label(pill, textvariable=self._stat, font=FS,
+                                  bg=C["panel2"], fg=C["dim"], cursor="hand2")
+        self._stat_lbl.pack()
+        pill.bind("<Button-1>", lambda _e: self._select_mode("settings"))
+        self._stat_lbl.bind("<Button-1>", lambda _e: self._select_mode("settings"))
+
+        tk.Frame(self, bg=C["border"], height=1).pack(fill=tk.X)
+
+        # ── Live Digital Twin Preview Bar ─────────────────────────────────────
+        twin_bar = tk.Frame(self, bg="#0d0d0d", height=34)
+        twin_bar.pack(fill=tk.X)
+        twin_bar.pack_propagate(False)
+        tk.Label(twin_bar, text="DIGITAL TWIN", font=("Consolas", 8, "bold"),
+                 bg="#0d0d0d", fg=C["dim"]).pack(side=tk.LEFT, padx=(18, 8))
+        self._twin_hex = tk.Label(twin_bar, text="#000000", font=FS,
+                                  bg="#0d0d0d", fg=C["text"], width=8, anchor=tk.W)
+        self._twin_hex.pack(side=tk.LEFT)
+        self._twin_canvas = tk.Canvas(twin_bar, height=20, bg="#0d0d0d",
+                                      highlightthickness=0)
+        self._twin_canvas.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 18), pady=7)
+        self._twin_leds: list[int] = []
+        self._twin_glow: int | None = None
+        self._twin_canvas.bind("<Configure>", self._build_twin_leds)
         tk.Frame(self, bg=C["border"], height=1).pack(fill=tk.X)
 
         # Body
@@ -215,15 +269,54 @@ class GestoBridge(tk.Tk):
                                  bg=C["panel"], fg=C["acc3"], width=5)
         self._ct_lbl.pack(side=tk.LEFT)
 
+    # ── Digital Twin preview renderer ────────────────────────────────────────
+    def _build_twin_leds(self, event=None):
+        c = self._twin_canvas
+        c.delete("all")
+        self._twin_leds = []
+        w = max(120, c.winfo_width())
+        h = max(16, c.winfo_height())
+        self._twin_glow = c.create_rectangle(0, h - 4, w, h, fill="#111111", outline="")
+        n = 28
+        gap = 4
+        led_w = max(4, (w - gap * (n - 1)) / n)
+        for i in range(n):
+            x1 = i * (led_w + gap)
+            x2 = x1 + led_w
+            item = c.create_rectangle(x1, 2, x2, h - 5, fill="#181818", outline="#242424")
+            self._twin_leds.append(item)
+
+    def _twin_update(self):
+        try:
+            r, g, b = state._live_rgb
+            if not gs("strip_on"):
+                r, g, b = 0, 0, 0
+            hex_col = _hex(r, g, b)
+            self._twin_hex.config(text=hex_col.upper(),
+                                  fg=hex_col if max(r, g, b) > 40 else C["dim"])
+            led_col = hex_col if max(r, g, b) > 12 else "#181818"
+            glow_col = _hex(r * 0.45, g * 0.45, b * 0.45) if max(r, g, b) > 12 else "#111111"
+            if self._twin_glow is not None:
+                self._twin_canvas.itemconfig(self._twin_glow, fill=glow_col)
+            for item in self._twin_leds:
+                self._twin_canvas.itemconfig(item, fill=led_col, outline=glow_col)
+            self.after(33, self._twin_update)
+        except tk.TclError:
+            pass
+
     # ── Sidebar helpers ───────────────────────────────────────────────────────
     def _add_mode_btn(self, parent, mode: str,
                        label: str = None, accent: str = None):
         txt   = label or f"  {MODE_LABEL.get(mode, mode)}"
         color = accent or C["text"]
         lbl   = tk.Label(parent, text=txt, font=FM, bg=C["panel"],
-                          fg=color, anchor=tk.W, pady=5, cursor="hand2")
-        lbl.pack(fill=tk.X, padx=6)
+                          fg=color, anchor=tk.W, pady=6, cursor="hand2")
+        lbl.pack(fill=tk.X, padx=6, pady=1)
         lbl.bind("<Button-1>", lambda e, m=mode: self._select_mode(m))
+        lbl.bind("<Enter>", lambda _e, b=lbl, m=mode:
+                 b.config(bg=C["panel2"]) if self._mode.get() != m else None)
+        lbl.bind("<Leave>", lambda _e, b=lbl, m=mode:
+                 b.config(bg=C["active"] if self._mode.get() == m else C["panel"]))
         self._mbtns[mode] = lbl
 
     def _highlight_mode(self, active: str):
@@ -464,25 +557,28 @@ class GestoBridge(tk.Tk):
                      lambda e: threading.Thread(
                          target=audio_engine.restart_audio, daemon=True).start())
 
-        # VU Bars
-        self._section(p, "LIVE SIGNAL  (Bass / Mids / Highs)", pady=(6, 4))
-        VU_W, VU_H = 320, 74
+        # VU Bars + 6-Band FFT Spectrum & Beat Pulse
+        self._section(p, "LIVE SIGNAL  (VU · 6-Band FFT Spectrum · Beat)", pady=(6, 4))
+        meters_row = tk.Frame(p, bg=C["bg"])
+        meters_row.pack(anchor=tk.W, pady=(0, 6))
+
+        VU_W, VU_H = 290, 76
         LABEL_W = 44; BAR_MAX = VU_W - LABEL_W - 4
-        self._vu_canvas = tk.Canvas(p, width=VU_W, height=VU_H,
+        self._vu_canvas = tk.Canvas(meters_row, width=VU_W, height=VU_H,
                                      bg="#0d0d0d", highlightthickness=1,
                                      highlightbackground=C["border"])
-        self._vu_canvas.pack(anchor=tk.W, pady=(0, 6))
+        self._vu_canvas.pack(side=tk.LEFT)
         _vu_cols = [C["vu_bass"], C["vu_mids"], C["vu_high"]]
         _vu_lbls = ["BASS", "MIDS", "HIGH"]
         for i, (lbl, col) in enumerate(zip(_vu_lbls, _vu_cols)):
-            y = 12 + i * 22
+            y = 13 + i * 22
             self._vu_canvas.create_text(4, y, text=lbl, fill=col,
                                          font=("Consolas", 7, "bold"), anchor=tk.W)
         self._vu_bars = []
         self._vu_peak_decay = [0.0, 0.0, 0.0]
         self._vu_peak_items = []
         for i in range(3):
-            y1 = 5 + i * 22; y2 = y1 + 13
+            y1 = 6 + i * 22; y2 = y1 + 13
             self._vu_canvas.create_rectangle(LABEL_W, y1, LABEL_W + BAR_MAX, y2,
                                               fill="#1a1a1a", outline="")
             item = self._vu_canvas.create_rectangle(LABEL_W, y1, LABEL_W, y2,
@@ -493,6 +589,38 @@ class GestoBridge(tk.Tk):
             self._vu_peak_items.append(pk)
         self._vu_bar_max   = BAR_MAX
         self._vu_label_w   = LABEL_W
+
+        # 6-Band FFT Spectrum + Beat Pulse & BPM Badge
+        SPEC_W, SPEC_H = 260, 76
+        self._spec_canvas = tk.Canvas(meters_row, width=SPEC_W, height=SPEC_H,
+                                      bg="#0d0d0d", highlightthickness=1,
+                                      highlightbackground=C["border"])
+        self._spec_canvas.pack(side=tk.LEFT, padx=(10, 0))
+        _spec_cols = ["#ff3c50", "#ff8c3c", "#c8ff3c", "#00e08c", "#5cb3ff", "#d46bff"]
+        _spec_lbls = ["SUB", "BAS", "L-M", "MID", "H-M", "TRE"]
+        self._spec_bars = []
+        self._spec_peaks = [0.0] * 6
+        self._spec_peak_items = []
+        self._spec_h = SPEC_H
+        for i, (lbl, col) in enumerate(zip(_spec_lbls, _spec_cols)):
+            bx1 = 10 + i * 28
+            bx2 = bx1 + 18
+            self._spec_canvas.create_rectangle(bx1, 8, bx2, SPEC_H - 16, fill="#1a1a1a", outline="")
+            bar = self._spec_canvas.create_rectangle(bx1, SPEC_H - 16, bx2, SPEC_H - 16,
+                                                     fill=col, outline="")
+            pk  = self._spec_canvas.create_rectangle(bx1, SPEC_H - 18, bx2, SPEC_H - 16,
+                                                     fill="#ffffff", outline="")
+            self._spec_canvas.create_text((bx1 + bx2) / 2, SPEC_H - 7, text=lbl,
+                                          fill=C["dim"], font=("Consolas", 6))
+            self._spec_bars.append(bar)
+            self._spec_peak_items.append(pk)
+
+        self._beat_dot = self._spec_canvas.create_oval(204, 14, 224, 34,
+                                                       fill="#1a1a1a", outline=C["border"])
+        self._spec_canvas.create_text(214, 43, text="BEAT", fill=C["dim"],
+                                      font=("Consolas", 7, "bold"))
+        self._bpm_txt = self._spec_canvas.create_text(214, 60, text="-- BPM",
+                                                      fill=C["acc3"], font=("Consolas", 8, "bold"))
         self._vu_update()
 
         # Mode selector
@@ -572,7 +700,7 @@ class GestoBridge(tk.Tk):
             for i, val in enumerate(vu):
                 x1 = self._vu_label_w
                 x2 = x1 + max(1, int(val * self._vu_bar_max))
-                y1 = 5 + i * 22; y2 = y1 + 13
+                y1 = 6 + i * 22; y2 = y1 + 13
                 self._vu_canvas.coords(self._vu_bars[i], x1, y1, x2, y2)
                 if val >= self._vu_peak_decay[i]:
                     self._vu_peak_decay[i] = val
@@ -580,6 +708,33 @@ class GestoBridge(tk.Tk):
                     self._vu_peak_decay[i] = max(self._vu_peak_decay[i] - DECAY, 0.0)
                 px = x1 + max(0, int(self._vu_peak_decay[i] * self._vu_bar_max) - 2)
                 self._vu_canvas.coords(self._vu_peak_items[i], px, y1, px+2, y2)
+
+            # Update 6-band FFT spectrum + Beat pulse + BPM
+            spec = audio_engine.get_spectrum_data()
+            bands = spec["bands"]
+            bottom = self._spec_h - 16
+            max_h = bottom - 8
+            for i, bval in enumerate(bands):
+                bval = max(0.0, min(1.0, bval))
+                bx1 = 10 + i * 28
+                bx2 = bx1 + 18
+                top = bottom - max(1, int(bval * max_h))
+                self._spec_canvas.coords(self._spec_bars[i], bx1, top, bx2, bottom)
+                if bval >= self._spec_peaks[i]:
+                    self._spec_peaks[i] = bval
+                else:
+                    self._spec_peaks[i] = max(self._spec_peaks[i] - 0.05, 0.0)
+                ptop = bottom - max(2, int(self._spec_peaks[i] * max_h))
+                self._spec_canvas.coords(self._spec_peak_items[i], bx1, ptop, bx2, ptop + 2)
+
+            beat = spec["beat"]
+            beat_col = _hex(255 * min(1.0, 0.15 + beat * 0.85),
+                            60 * min(1.0, 0.2 + beat * 0.8),
+                            110 * min(1.0, 0.2 + beat * 0.8)) if beat > 0.1 else "#1a1a1a"
+            self._spec_canvas.itemconfig(self._beat_dot, fill=beat_col)
+            bpm_str = "-- BPM" if spec["silence"] else f"{int(round(spec['bpm']))} BPM"
+            self._spec_canvas.itemconfig(self._bpm_txt, text=bpm_str)
+
             self.after(50, self._vu_update)
         except tk.TclError:
             pass
@@ -919,6 +1074,10 @@ class GestoBridge(tk.Tk):
         scan_btn = tk.Label(mac_row, text=" Scan for Strips ", font=FL,
                             bg=C["accent"], fg="#000", cursor="hand2", padx=8, pady=3)
         scan_btn.pack(side=tk.LEFT, padx=(8, 0))
+        wiz_btn = tk.Label(mac_row, text=" ⚡ Setup Wizard ", font=FL,
+                           bg=C["panel3"], fg=C["acc3"], cursor="hand2", padx=8, pady=3)
+        wiz_btn.pack(side=tk.LEFT, padx=(8, 0))
+        wiz_btn.bind("<Button-1>", self._open_onboarding)
         self._scan_status = tk.Label(p, text="", font=FS, bg=C["bg"], fg=C["dim"])
         self._scan_status.pack(anchor=tk.W, pady=(4, 0))
         self._scan_list = tk.Frame(p, bg=C["bg"])
@@ -1231,6 +1390,7 @@ class GestoBridge(tk.Tk):
     def _add_custom_trigger(self, _=None):
         dlg = tk.Toplevel(self); dlg.title("Add Custom Trigger")
         dlg.configure(bg=C["bg"]); dlg.resizable(False, False); dlg.geometry("360x220")
+        apply_dark_titlebar(dlg)
         tk.Label(dlg, text="ADD CUSTOM TRIGGER", font=FL, bg=C["bg"],
                  fg=C["accent"]).pack(anchor=tk.W, padx=16, pady=(12, 6))
         def field(lbl, default=""):

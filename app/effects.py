@@ -14,6 +14,7 @@ import math
 import random
 import time
 
+import state
 from color_utils import clip255
 from config import WRITE_UUID, gs
 
@@ -24,8 +25,9 @@ _last_pkt_t: float = 0.0
 
 
 async def _write(client, r: float, g: float, b: float):
-    """Apply WB + CT gains and send an ELK-BLEDOM colour command (deduped)."""
+    """Update live preview, apply WB + CT gains, and send ELK-BLEDOM command."""
     global _last_pkt, _last_pkt_t
+    state.set_live_rgb(r, g, b)
     r8 = clip255(r * gs("wb_r") * gs("ct_r"))
     g8 = clip255(g * gs("wb_g") * gs("ct_g"))
     b8 = clip255(b * gs("wb_b") * gs("ct_b"))
@@ -35,11 +37,18 @@ async def _write(client, r: float, g: float, b: float):
         return
     _last_pkt = pkt
     _last_pkt_t = now
-    await client.write_gatt_char(
-        WRITE_UUID,
-        bytearray([0x7e, 0x00, 0x05, 0x03, r8, g8, b8, 0x00, 0xef]),
-        response=False,
-    )
+    t0 = time.perf_counter()
+    try:
+        wrote = await client.write_gatt_char(
+            WRITE_UUID,
+            bytearray([0x7e, 0x00, 0x05, 0x03, r8, g8, b8, 0x00, 0xef]),
+            response=False,
+        )
+        if wrote is not False:
+            state.record_ble_write((time.perf_counter() - t0) * 1000.0, True)
+    except Exception:
+        state.record_ble_write(0.0, False)
+        raise
 
 
 def _dim(r: float, g: float, b: float, pct: float) -> tuple[float, float, float]:

@@ -22,7 +22,7 @@ import threading
 import state
 from auto_trigger import bg_loop
 from ble_engine import ble_thread_main
-from color_utils import apply_color_temp
+from color_utils import apply_color_temp, enable_dpi_awareness
 from config import _persist, gs, load_settings
 from gui import GestoBridge
 from hotkeys import hotkey_thread
@@ -30,6 +30,9 @@ from tray import build_tray
 
 
 def main():
+    # ── 0. HiDPI awareness before any Tk window is created ────────────────────
+    enable_dpi_awareness()
+
     # ── 1. Load persisted settings ────────────────────────────────────────────
     load_settings()
     apply_color_temp(gs("ct_k"))

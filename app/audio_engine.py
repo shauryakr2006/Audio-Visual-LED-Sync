@@ -647,22 +647,42 @@ async def tick_music(client):
     _vu_data[1] = float(_band_smooth[2] + _band_smooth[3]) / 2   # mids
     _vu_data[2] = float(_band_smooth[4] + _band_smooth[5]) / 2   # high
 
-    # Apply white-balance & colour-temperature gains
+    # Update Digital Twin preview + apply white-balance & colour-temperature gains
+    state.set_live_rgb(r, g, b)
     from color_utils import clip255
     r2 = r * gs("wb_r") * gs("ct_r")
     g2 = g * gs("wb_g") * gs("ct_g")
     b2 = b * gs("wb_b") * gs("ct_b")
     from config import WRITE_UUID
-    await client.write_gatt_char(WRITE_UUID,
-                                  bytearray([0x7e, 0x00, 0x05, 0x03,
-                                             clip255(r2), clip255(g2), clip255(b2),
-                                             0x00, 0xef]),
-                                  response=False)
+    t0 = time.perf_counter()
+    try:
+        wrote = await client.write_gatt_char(
+            WRITE_UUID,
+            bytearray([0x7e, 0x00, 0x05, 0x03,
+                       clip255(r2), clip255(g2), clip255(b2),
+                       0x00, 0xef]),
+            response=False,
+        )
+        if wrote is not False:
+            state.record_ble_write((time.perf_counter() - t0) * 1000.0, True)
+    except Exception:
+        state.record_ble_write(0.0, False)
+        raise
     await asyncio.sleep(0.025)
 
 
 def get_vu_data() -> list:
     return list(_vu_data)
+
+
+def get_spectrum_data() -> dict:
+    """Return 6-band FFT levels, beat flash intensity, BPM estimate, and silence flag."""
+    return {
+        "bands":   [float(x) for x in _band_smooth],
+        "beat":    float(_beat_flash),
+        "bpm":     float(_bpm_smooth),
+        "silence": bool(_silence_frames > 15),
+    }
 
 
 def get_audio_status() -> dict:
