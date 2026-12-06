@@ -103,7 +103,7 @@ def build_tray() -> pystray.Icon:
     return pystray.Icon(
         "Audio-Visual-LED-Sync",
         _tray_img(),
-        "Audio-Visual-LED-Sync v3.6",
+        "Audio-Visual-LED-Sync v4.0",
         menu=pystray.Menu(
             pystray.MenuItem("Open Control Panel", _tray_open, default=True),
             pystray.Menu.SEPARATOR,

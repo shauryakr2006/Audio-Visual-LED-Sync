@@ -16,12 +16,16 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import colorsys
+import itertools
+import math
 import threading
 import time
 
 import numpy as np
 
 import state
+from album_art import get_album_art_color
 from color_utils import clip255
 from config import WRITE_UUID, gs
 
@@ -55,6 +59,10 @@ MEL_BOUNDS = [
 # NOTE: not evenly spaced — bass gets extra warm room so bass-heavy tracks
 #       read as warm red/orange rather than neutral.
 _BAND_HUE = np.array([0.00, 0.08, 0.22, 0.50, 0.67, 0.85], dtype=np.float64)
+
+_HANNING   = np.hanning(_BLOCK).astype(np.float64)
+_FFT_FREQS = np.fft.rfftfreq(_BLOCK, 1.0 / _SR)
+_MEL_MASKS = [(_FFT_FREQS >= lo) & (_FFT_FREQS < hi) for lo, hi in MEL_BOUNDS]
 
 # ── Shared audio buffer ───────────────────────────────────────────────────────
 _audio_buf   = collections.deque(maxlen=_SR * 2)
@@ -442,9 +450,6 @@ async def tick_music(client):
     • Spectral flux drives saturation (dynamic music = vivid, static = muted)
     • Beat: brightness spike + ≈180° complementary hue jump + white flash
     """
-    import colorsys
-    import math
-
     global _band_smooth, _beat_val, _vu_data
     global _band_peak_fast, _band_peak_slow
     global _hue_smooth, _sat_smooth, _val_smooth, _beat_flash, _silence_frames
@@ -453,21 +458,26 @@ async def tick_music(client):
     global _rms_hist
 
     with _audio_lock:
-        data = np.array(list(_audio_buf), dtype=np.float64)
+        buf_len = len(_audio_buf)
+        if buf_len < _BLOCK:
+            chunk = None
+        else:
+            chunk = np.fromiter(
+                itertools.islice(_audio_buf, buf_len - _BLOCK, buf_len),
+                dtype=np.float64,
+                count=_BLOCK,
+            )
 
-    if len(data) < _BLOCK:
+    if chunk is None:
         await asyncio.sleep(0.025)
         return
 
-    chunk   = data[-_BLOCK:]
-    window  = chunk * np.hanning(_BLOCK)
+    window  = chunk * _HANNING
     fft_mag = np.abs(np.fft.rfft(window))
-    freqs   = np.fft.rfftfreq(_BLOCK, 1.0 / _SR)
 
     # ── 1. Six mel-scaled bands ───────────────────────────────────────────────
     raw6 = np.zeros(6, dtype=np.float64)
-    for i, (lo, hi) in enumerate(MEL_BOUNDS):
-        mask = (freqs >= lo) & (freqs < hi)
+    for i, mask in enumerate(_MEL_MASKS):
         if mask.any():
             raw6[i] = float(np.sqrt(np.mean(fft_mag[mask] ** 2)))
 
@@ -522,7 +532,6 @@ async def tick_music(client):
     br = gs("brightness") / 100.0
 
     # ── 6. Mode dispatch ──────────────────────────────────────────────────────
-    from album_art import get_album_art_color
     music_mode = gs("music_mode")
 
     if music_mode == "reactive":

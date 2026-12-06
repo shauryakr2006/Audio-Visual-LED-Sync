@@ -105,13 +105,18 @@ ADD_DATA: list[tuple[str, str]] = [
 
 
 def build(icon_path: str):
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    root_dir = os.path.dirname(app_dir)
+    os.chdir(app_dir)
+
     cmd = [
         sys.executable, "-m", "PyInstaller",
-        "main.py",
+        "main.pyw",
         "--onefile",
         "--windowed",            # no console (same as .pyw)
         f"--icon={icon_path}",
         "--name=Audio-Visual-LED-Sync",
+        f"--distpath={root_dir}",
         "--clean",               # delete previous build cache
         "--noconfirm",           # overwrite dist without asking
     ]
@@ -133,7 +138,7 @@ def build(icon_path: str):
     result = subprocess.run(cmd, check=False)
 
     if result.returncode == 0:
-        exe = os.path.join("dist", "Audio-Visual-LED-Sync.exe")
+        exe = os.path.join(root_dir, "Audio-Visual-LED-Sync.exe")
         if os.path.exists(exe):
             size_mb = os.path.getsize(exe) / 1_048_576
             print(f"\n✓  Build complete → {exe}  ({size_mb:.1f} MB)")
@@ -160,9 +165,10 @@ def main():
         if not os.path.exists(args.icon):
             print(f"[build] Icon file not found: {args.icon}")
             sys.exit(1)
-        icon_path = args.icon
+        icon_path = os.path.abspath(args.icon)
     else:
-        icon_path = generate_icon("avls_icon.ico")
+        app_dir = os.path.dirname(os.path.abspath(__file__))
+        icon_path = generate_icon(os.path.join(app_dir, "avls_icon.ico"))
 
     # Ensure PyInstaller is available
     try:

@@ -19,17 +19,25 @@ from config import WRITE_UUID, gs
 
 
 # ── Shared write helper ───────────────────────────────────────────────────────
+_last_pkt: tuple[int, int, int] | None = None
+_last_pkt_t: float = 0.0
+
 
 async def _write(client, r: float, g: float, b: float):
-    """Apply WB + CT gains and send an ELK-BLEDOM colour command."""
-    r2 = r * gs("wb_r") * gs("ct_r")
-    g2 = g * gs("wb_g") * gs("ct_g")
-    b2 = b * gs("wb_b") * gs("ct_b")
+    """Apply WB + CT gains and send an ELK-BLEDOM colour command (deduped)."""
+    global _last_pkt, _last_pkt_t
+    r8 = clip255(r * gs("wb_r") * gs("ct_r"))
+    g8 = clip255(g * gs("wb_g") * gs("ct_g"))
+    b8 = clip255(b * gs("wb_b") * gs("ct_b"))
+    pkt = (r8, g8, b8)
+    now = time.monotonic()
+    if pkt == _last_pkt and (now - _last_pkt_t) < 1.0:
+        return
+    _last_pkt = pkt
+    _last_pkt_t = now
     await client.write_gatt_char(
         WRITE_UUID,
-        bytearray([0x7e, 0x00, 0x05, 0x03,
-                   clip255(r2), clip255(g2), clip255(b2),
-                   0x00, 0xef]),
+        bytearray([0x7e, 0x00, 0x05, 0x03, r8, g8, b8, 0x00, 0xef]),
         response=False,
     )
 
@@ -57,29 +65,6 @@ async def tick_breathe(client):
         rgb = list(gs("color"))
     await _write(client, *_dim(*rgb, gs("brightness") * lvl))
     await asyncio.sleep(0.030)
-
-
-async def tick_rainbow(client):
-    period = 0.5 + (1 - gs("speed") / 100) * 11.5
-    hue    = (time.monotonic() % period) / period
-    rgb    = [x * 255 for x in colorsys.hsv_to_rgb(hue, 1.0, 1.0)]
-    await _write(client, *_dim(*rgb, gs("brightness")))
-    await asyncio.sleep(0.030)
-
-
-async def tick_strobe(client):
-    period = 0.05 + (1 - gs("speed") / 100) * 0.95
-    on     = (time.monotonic() % period) < (period / 2)
-    if on:
-        if gs("strobe_rainbow"):
-            hue = (time.monotonic() / 3.0) % 1.0
-            rgb = [x * 255 for x in colorsys.hsv_to_rgb(hue, 1.0, 1.0)]
-        else:
-            rgb = list(gs("color"))
-        await _write(client, *_dim(*rgb, gs("brightness")))
-    else:
-        await _write(client, 0, 0, 0)
-    await asyncio.sleep(0.018)
 
 
 async def tick_wave(client):

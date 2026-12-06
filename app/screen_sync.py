@@ -22,7 +22,9 @@ from config import WRITE_UUID, gs
 
 # Module-level mss context (initialised by ble_engine before the loop starts)
 _sct    = None
-_smooth = np.zeros(3, dtype=np.float64)
+_smooth = np.zeros(3, dtype=np.float32)
+_last_pkt: tuple[int, int, int] | None = None
+_last_pkt_t: float = 0.0
 
 
 def init_mss():
@@ -43,7 +45,8 @@ def close_mss():
 
 async def tick_sync(client):
     """One frame of Screen Sync; called continuously from the BLE engine loop."""
-    global _sct, _smooth
+    global _sct, _smooth, _last_pkt, _last_pkt_t
+    import time
 
     rfrac   = gs("sample_region")
     thresh  = gs("black_thresh")
@@ -59,14 +62,19 @@ async def tick_sync(client):
             "height": max(1, int(mon["height"] * rfrac)),
         }
         img = _sct.grab(reg)
-        # mss returns BGRA — drop alpha, reshape to (N,3) in BGR order
-        px  = np.array(img)[:, :, :3].astype(np.float64).reshape(-1, 3)
+        # mss returns BGRA — subsample 8x8 and drop alpha, in BGR order (float32)
+        px = (
+            np.frombuffer(img.bgra, dtype=np.uint8)
+            .reshape(img.height, img.width, 4)[::8, ::8, :3]
+            .reshape(-1, 3)
+            .astype(np.float32)
+        )
 
         mx      = px.max(1)
         mn      = px.min(1)
-        weights = np.square((mx - mn) * mx) + 0.1   # saturation × brightness
+        weights = np.square((mx - mn) * mx) + np.float32(0.1)   # saturation × brightness
         avg     = np.average(px, axis=0, weights=weights)
-        raw     = np.array([avg[2], avg[1], avg[0]])   # BGR → RGB
+        raw     = np.array([avg[2], avg[1], avg[0]], dtype=np.float32)   # BGR → RGB
 
         if low_lat:
             # ── Low-latency path: no smoothing / correction / gamma ───────────
@@ -98,16 +106,19 @@ async def tick_sync(client):
                 r, g, b = col
 
         # Apply white-balance & colour-temperature gains
-        r2 = r * gs("wb_r") * gs("ct_r")
-        g2 = g * gs("wb_g") * gs("ct_g")
-        b2 = b * gs("wb_b") * gs("ct_b")
-        await client.write_gatt_char(
-            WRITE_UUID,
-            bytearray([0x7e, 0x00, 0x05, 0x03,
-                       clip255(r2), clip255(g2), clip255(b2),
-                       0x00, 0xef]),
-            response=False,
-        )
+        r8 = clip255(r * gs("wb_r") * gs("ct_r"))
+        g8 = clip255(g * gs("wb_g") * gs("ct_g"))
+        b8 = clip255(b * gs("wb_b") * gs("ct_b"))
+        pkt = (r8, g8, b8)
+        now = time.monotonic()
+        if pkt != _last_pkt or (now - _last_pkt_t) >= 1.0:
+            _last_pkt = pkt
+            _last_pkt_t = now
+            await client.write_gatt_char(
+                WRITE_UUID,
+                bytearray([0x7e, 0x00, 0x05, 0x03, r8, g8, b8, 0x00, 0xef]),
+                response=False,
+            )
 
     except ScreenShotError:
         # Monitor disconnected / resolution changed — recreate mss context

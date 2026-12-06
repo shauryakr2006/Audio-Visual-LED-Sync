@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller / Build artifacts
+build/
+dist/
+*.spec
+*.ico
+Audio-Visual-LED-Sync.exe
+
+# User runtime settings
+avls_settings.json
+avls_defaults.json

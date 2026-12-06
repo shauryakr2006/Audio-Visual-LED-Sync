@@ -21,11 +21,12 @@ import state
 import audio_engine
 import album_art as _album_art_mod
 from auto_trigger import startup_get, startup_set
+from ble_engine import scan_led_strips
 from color_utils import (WIN_ACCENT, apply_color_temp, kelvin_to_gains,
                          push_color_history, rgb_to_hex)
 from config import (EFFECT_MODES, LED_MODES, M_BREATHE, M_CANDLE, M_MUSIC,
-                    M_RAINBOW, M_SOLID, M_STROBE, M_SYNC, M_WAVE,
-                    MODE_LABEL, gs, ss)
+                    M_SOLID, M_SYNC, M_WAVE,
+                    MODE_LABEL, gs, save_as_defaults, ss)
 from hotkeys import hotkeys_ok
 
 # ── Convenience alias so the legacy name works inside this file ───────────────
@@ -128,7 +129,7 @@ class GestoBridge(tk.Tk):
                  fg=C["accent"]).pack(side=tk.LEFT, padx=(18, 2), pady=12)
         tk.Label(hdr, text="SYNC", font=FT, bg=C["panel"],
                  fg=C["text"]).pack(side=tk.LEFT, pady=12)
-        tk.Label(hdr, text=" v3.6", font=FS, bg=C["panel"],
+        tk.Label(hdr, text=" v4.0", font=FS, bg=C["panel"],
                  fg=C["dim"]).pack(side=tk.LEFT, pady=18)
         self._stat_lbl = tk.Label(hdr, textvariable=self._stat, font=FS,
                                    bg=C["panel"], fg=C["dim"])
@@ -152,8 +153,6 @@ class GestoBridge(tk.Tk):
         cat("── SMART SYNC")
         self._add_mode_btn(side, M_SYNC)
         self._add_mode_btn(side, M_MUSIC)
-        cat("── COLOR")
-        self._add_mode_btn(side, M_SOLID)
         cat("── EFFECTS")
         for m in EFFECT_MODES:
             self._add_mode_btn(side, m)
@@ -177,8 +176,6 @@ class GestoBridge(tk.Tk):
         self._build_music_panel   (self._panels[M_MUSIC])
         self._build_solid_panel   (self._panels[M_SOLID])
         self._build_breathe_panel (self._panels[M_BREATHE])
-        self._build_rainbow_panel (self._panels[M_RAINBOW])
-        self._build_strobe_panel  (self._panels[M_STROBE])
         self._build_wave_panel    (self._panels[M_WAVE])
         self._build_candle_panel  (self._panels[M_CANDLE])
         self._build_presets_panel (self._panels["presets"])
@@ -733,59 +730,13 @@ class GestoBridge(tk.Tk):
         if not is_rb:
             self._br_color_frame.pack(anchor=tk.W)
 
-    def _build_rainbow_panel(self, p):
-        tk.Label(p, text="RAINBOW CYCLE", font=("Consolas", 12, "bold"),
-                 bg=C["bg"], fg=C["accent"]).pack(anchor=tk.W, pady=(0, 10))
-        bar = tk.Canvas(p, width=340, height=22, bg=C["bg"], highlightthickness=0)
-        bar.pack(anchor=tk.W)
-        for i in range(340):
-            r, g, b = (int(x*255) for x in colorsys.hsv_to_rgb(i/340, 1.0, 1.0))
-            bar.create_line(i, 0, i, 22, fill=_hex(r, g, b))
-        tk.Label(p, text="← full spectrum preview",
-                 font=FS, bg=C["bg"], fg=C["dim"]).pack(anchor=tk.W, pady=(4, 0))
-
-    def _build_strobe_panel(self, p):
-        tk.Label(p, text="STROBE", font=("Consolas", 12, "bold"),
-                 bg=C["bg"], fg=C["accent"]).pack(anchor=tk.W, pady=(0, 10))
-        rb_row = tk.Frame(p, bg=C["bg"]); rb_row.pack(anchor=tk.W, pady=(0, 10))
-        self._st_rb_var = tk.BooleanVar(value=gs("strobe_rainbow"))
-        self._st_rb_btn = tk.Label(rb_row, text="", font=FL, cursor="hand2", padx=6, pady=4)
-        self._st_rb_btn.pack(side=tk.LEFT)
-        def _toggle_st_rb(_=None):
-            v = not self._st_rb_var.get(); self._st_rb_var.set(v)
-            ss("strobe_rainbow", v)
-            self._st_rb_btn.config(text=" RAINBOW ON " if v else " RAINBOW OFF",
-                                    bg=C["acc3"] if v else C["panel3"],
-                                    fg="#000" if v else C["dim"])
-            self._st_color_frame.pack_forget() if v else self._st_color_frame.pack(anchor=tk.W)
-        self._st_rb_btn.bind("<Button-1>", _toggle_st_rb)
-        is_rb_st = gs("strobe_rainbow")
-        self._st_rb_btn.config(text=" RAINBOW ON " if is_rb_st else " RAINBOW OFF",
-                                bg=C["acc3"] if is_rb_st else C["panel3"],
-                                fg="#000" if is_rb_st else C["dim"])
-        tk.Label(rb_row, text="  flash through full spectrum on each strobe pulse",
-                 font=FS, bg=C["bg"], fg=C["dim"]).pack(side=tk.LEFT)
-        self._section(p, "STROBE COLOUR")
-        self._st_color_frame = tk.Frame(p, bg=C["bg"])
-        self._st_sw = self._swatch(self._st_color_frame, gs("color"),
-                           lambda e: self._pick(gs("color"), self._apply_shared))
-        self._st_sw.pack(anchor=tk.W)
-        self._st_hex = tk.Label(self._st_color_frame, text=_hex(*gs("color")),
-                                  font=FM, bg=C["bg"], fg=C["text"])
-        self._st_hex.pack(anchor=tk.W, pady=(4, 0))
-        self._preset_row(self._st_color_frame,
-            [(255,255,255),(255,0,80),(0,200,255),(255,150,0),(0,255,100)],
-            self._apply_shared)
-        if not is_rb_st:
-            self._st_color_frame.pack(anchor=tk.W)
-
     def _apply_shared(self, rgb):
         ss("color", rgb); self._sync_shared(rgb)
         push_color_history(rgb)
 
     def _sync_shared(self, rgb):
         h = _hex(*rgb)
-        for sw, lx in [("_br_sw", "_br_hex"), ("_st_sw", "_st_hex")]:
+        for sw, lx in [("_br_sw", "_br_hex")]:
             try:
                 getattr(self, sw).config(bg=h)
                 getattr(self, lx).config(text=h)
@@ -943,7 +894,7 @@ class GestoBridge(tk.Tk):
 
         # ── Hardware Configuration ───────────────────────────────────────────
         self._section(p, "HARDWARE CONFIGURATION", pady=(4, 4))
-        tk.Label(p, text="MAC address of your LED strip. Use MacAddFinder.py to find it.",
+        tk.Label(p, text="Scan for nearby LED strips or enter your strip's MAC address manually.",
                  font=FS, bg=C["bg"], fg=C["dim"]).pack(anchor=tk.W)
         
         mac_row = tk.Frame(p, bg=C["bg"]); mac_row.pack(anchor=tk.W, pady=(8, 0))
@@ -964,6 +915,103 @@ class GestoBridge(tk.Tk):
         
         mac_ent.bind("<FocusOut>", _on_mac_change)
         mac_ent.bind("<Return>", _on_mac_change)
+
+        scan_btn = tk.Label(mac_row, text=" Scan for Strips ", font=FL,
+                            bg=C["accent"], fg="#000", cursor="hand2", padx=8, pady=3)
+        scan_btn.pack(side=tk.LEFT, padx=(8, 0))
+        self._scan_status = tk.Label(p, text="", font=FS, bg=C["bg"], fg=C["dim"])
+        self._scan_status.pack(anchor=tk.W, pady=(4, 0))
+        self._scan_list = tk.Frame(p, bg=C["bg"])
+        self._scan_list.pack(fill=tk.X, anchor=tk.W, pady=(4, 0))
+
+        def _connect_strip(addr: str):
+            addr = addr.strip().upper()
+            self._mac_var.set(addr)
+            ss("mac_address", addr)
+            if not gs("strip_on"):
+                ss("strip_on", True)
+                self._refresh_on_btn()
+            self._scan_status.config(
+                text=f"Connecting to {addr}…", fg=C["accent"]
+            )
+
+        def _render_scan_results(devices: list[dict], err: str | None = None):
+            for w in self._scan_list.winfo_children():
+                w.destroy()
+            scan_btn.config(text=" Scan for Strips ", bg=C["accent"], fg="#000")
+            if err:
+                self._scan_status.config(text=f"Scan failed: {err}", fg=C["acc2"])
+                return
+            if not devices:
+                self._scan_status.config(
+                    text="No compatible LED strips found. Ensure strip is powered ON and Bluetooth is enabled.",
+                    fg=C["dim"],
+                )
+                return
+            self._scan_status.config(
+                text=f"Found {len(devices)} compatible strip(s):", fg=C["accent"]
+            )
+            cur_mac = gs("mac_address").upper()
+            for dev in devices:
+                row = tk.Frame(self._scan_list, bg=C["panel2"], padx=8, pady=5)
+                row.pack(fill=tk.X, pady=2)
+                info = tk.Frame(row, bg=C["panel2"])
+                info.pack(side=tk.LEFT, fill=tk.X, expand=True)
+                tk.Label(
+                    info,
+                    text=f"{dev['name']}  [{dev['type']}]",
+                    font=FL, bg=C["panel2"], fg=C["text"], anchor=tk.W,
+                ).pack(anchor=tk.W)
+                tk.Label(
+                    info,
+                    text=f"{dev['address']}  ·  {dev['rssi']} dBm",
+                    font=FS, bg=C["panel2"], fg=C["dim"], anchor=tk.W,
+                ).pack(anchor=tk.W)
+                is_cur = dev["address"].upper() == cur_mac
+                cbtn = tk.Label(
+                    row,
+                    text=" Selected " if is_cur else " Connect ",
+                    font=FL,
+                    bg=C["panel3"] if is_cur else C["accent"],
+                    fg=C["accent"] if is_cur else "#000",
+                    cursor="hand2", padx=8, pady=3,
+                )
+                cbtn.pack(side=tk.RIGHT)
+                cbtn.bind("<Button-1>", lambda e, a=dev["address"]: _connect_strip(a))
+
+        def _start_scan(_=None):
+            for w in self._scan_list.winfo_children():
+                w.destroy()
+            scan_btn.config(text=" Scanning… ", bg=C["panel3"], fg=C["dim"])
+            self._scan_status.config(text="Scanning for nearby BLE LED strips (6s)…", fg=C["dim"])
+
+            def _worker():
+                try:
+                    found = scan_led_strips(timeout=6.0)
+                    self.after(0, lambda d=found: _render_scan_results(d))
+                except Exception as exc:
+                    self.after(0, lambda m=str(exc): _render_scan_results([], err=m))
+
+            threading.Thread(target=_worker, daemon=True, name="BLEScan").start()
+
+        scan_btn.bind("<Button-1>", _start_scan)
+
+        # ── Default Settings ──────────────────────────────────────────────────
+        self._section(p, "DEFAULT SETTINGS", pady=(18, 4))
+        tk.Label(p, text="Save your current mode, colours, brightness, and settings as the app default.",
+                 font=FS, bg=C["bg"], fg=C["dim"]).pack(anchor=tk.W)
+        def_row = tk.Frame(p, bg=C["bg"]); def_row.pack(anchor=tk.W, pady=(8, 0))
+        def_status = tk.Label(def_row, text="", font=FS, bg=C["bg"], fg=C["accent"])
+        def _make_default(_=None):
+            if save_as_defaults():
+                def_status.config(text="Saved as default ✓", fg=C["accent"])
+            else:
+                def_status.config(text="Failed to save defaults", fg=C["acc2"])
+        def_btn = tk.Label(def_row, text=" Make Default ", font=FL, bg=C["accent"],
+                           fg="#000", cursor="hand2", padx=8, pady=4)
+        def_btn.pack(side=tk.LEFT)
+        def_btn.bind("<Button-1>", _make_default)
+        def_status.pack(side=tk.LEFT, padx=10)
 
         # ── Color Temperature ─────────────────────────────────────────────────
         self._section(p, "COLOR TEMPERATURE", pady=(4, 4))

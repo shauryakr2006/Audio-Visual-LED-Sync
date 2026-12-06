@@ -1,33 +1,34 @@
-# Audio-Visual-LED-Sync 🎨✨
+# Audio-Visual-LED-Sync (v4.0) 🎨✨
 
-### NOTE: Readme and codebase is of v3.6.1 and not yet updated
+> **Sync your RGB LED strip to music, screen content, and dynamic effects with real-time responsiveness.**
 
-> **Sync your single-colour LED strip to music, screen content, and dynamic effects with real-time responsiveness.**
-
-Transform any ELK-BLEDOM RGB LED strip into an immersive audio-visual display. Control brightness, speed, and colour in real time with a sleek Windows desktop app featuring global hotkeys, presets, and advanced syncing algorithms.
+Transform any compatible Bluetooth Low Energy (BLE) RGB LED strip into an immersive audio-visual display. Control brightness, speed, and colour in real time with a sleek Windows desktop app featuring an in-app BLE strip scanner, global hotkeys, presets, and low-latency syncing algorithms.
 
 ---
 
 ## ✨ Features
 
-- **🎼 Screen Sync** — Matches your LED strip to the dominant colours on your screen.
-- **🎶 Music Sync** — Reacts to audio with beat detection, spectral analysis, and VU meters.
-- **🎨 Solid Color & Effects** — Choose solid colours, Breathing, Rainbow Cycle, Strobe, Color Wave, or Candlelight effects.
-- **⚡ Advanced Controls** — White balance tuning, colour temperature, and low-latency modes.
-- **🎬 Automation** — Auto-trigger modes based on running apps (like Spotify or VLC) and set night schedules.
-- **⌨️ Global Hotkeys** — Control your lights without opening the app window.
+- **🔍 In-App BLE Strip Scanner** — Scan for nearby LED strips directly in **Settings → Hardware Configuration** with auto-recognition for multiple strip types and one-click connect.
+- **🎼 Screen Sync** — Matches your LED strip to the dominant colours on your screen (standard smoothed + low-latency modes).
+- **🎶 Music Sync (Prism Engine)** — Reacts to system audio via WASAPI loopback with beat detection, spectral analysis, BPM phase rotation, and Spotify album-art colour extraction.
+- **🎨 Effects** — Solid Color, Breathing (with optional Rainbow Cycle toggle), Color Wave, and Candlelight.
+- **⚡ Advanced Controls** — White balance tuning, colour temperature (Kelvin), custom presets, and **Make Default** to persist your preferred configuration across restarts.
+- **🎬 Automation** — Auto-trigger modes based on running apps (VLC, Spotify, or custom processes) and set night schedules.
+- **⌨️ Global Hotkeys & System Tray** — Control your lights without opening the app window.
 
 ---
 
 ## 🎯 Compatibility
 
-This app works with **Windows 10 / 11** and **any single-colour RGB LED strip using the ELK-BLEDOM Bluetooth protocol**, including:
-- **Gesto Smart LED Strip**
-- **Lotus Lantern / Triones / ELK-BLEDOM generic RGB strips**
+Works on **Windows 10 / 11** with BLE RGB LED strips including:
+- **ELK-BLEDOM / Lotus Lantern / Gesto**
+- **Triones / HappyLight**
+- **MagicHome / LEDnet**
+- **Generic BLE LED strips**
 
 ---
 
-## 📦 Installation
+## 📦 Installation & Running from Source
 
 **Requirements:**
 - Python 3.10+
@@ -45,37 +46,30 @@ This app works with **Windows 10 / 11** and **any single-colour RGB LED strip us
    ```
 3. Run the app:
    ```bash
-   python app/main.py
+   python app/main.pyw
    ```
 
 ---
 
-## 🚀 Quick Start & Setup
+## 🚀 Quick Start
 
-### 1. Find Your LED Strip's MAC Address
-Make sure your LED strip is powered on and Bluetooth is enabled on your PC.
-Run the included finder script:
-```bash
-python MacAddFinder.py
-```
-Copy the **Address** (e.g., `BE:37:63:00:0C:80`) of your device from the console output.
+1. Launch the app (`python app/main.pyw` or `Audio-Visual-LED-Sync.exe`).
+2. Open **Settings ⚙** in the sidebar.
+3. Click **Scan for Strips** under **Hardware Configuration**, then click **Connect** on your LED strip (or paste its MAC address manually).
+4. Select a mode from the sidebar (Screen Sync, Music Sync, Solid Color, Breathing, etc.).
+5. Adjust **Brightness**, **Speed**, and **Colour** using the footer controls, and optionally click **Make Default** in Settings to save your setup as the app default.
 
-### 2. Configure the App
-1. Launch the application (`python app/main.py`).
-2. Go to the **Settings ⚙** tab in the sidebar.
-3. Paste your copied MAC address into the **Hardware Configuration** section.
-4. Click anywhere else or press Enter to save.
+---
 
-### 3. Start Syncing!
-- Click the **ON** button in the footer to connect.
-- Select a mode from the sidebar (Screen Sync, Music Sync, etc.).
-- Adjust **Brightness**, **Speed**, and **Colour** using the footer sliders.
+## 🛠️ Building the Standalone `.exe`
+
+Double-click `build.bat` (or run `.\build.bat` in PowerShell).  
+This automatically installs `pyinstaller` / `pillow` if needed and outputs `Audio-Visual-LED-Sync.exe` directly into the root folder.
 
 ---
 
 ## 🐛 Troubleshooting
 
-- **Strip won't connect:** Ensure Bluetooth is on, the strip is powered, and the MAC address in Settings is exactly correct.
+- **Strip won't connect:** Ensure Bluetooth is on, the strip is powered, and the correct device is selected in **Settings → Hardware Configuration**.
 - **Music Sync is silent:** Install the recommended audio backend by running `pip install pyaudiowpatch` and restart the app.
-- **Colours look wrong:** Adjust the **White Balance** or **Colour Temperature** in the Settings tab.
-
+- **Colours look wrong:** Adjust **White Balance** or **Colour Temperature** in Settings.

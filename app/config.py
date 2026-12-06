@@ -7,23 +7,26 @@ live here.  No GUI imports; safe to import from any module.
 
 import json
 import os
+import sys
 import threading
 
 # ── Hardware ─────────────────────────────────────────────────────────────────
 MAC_ADDR   = "BE:37:63:00:0C:80"
 WRITE_UUID = "0000fff3-0000-1000-8000-00805f9b34fb"
 
-SETTINGS_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "avls_settings.json"
-)
+if getattr(sys, "frozen", False):
+    _BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+SETTINGS_PATH = os.path.join(_BASE_DIR, "avls_settings.json")
+DEFAULTS_PATH = os.path.join(_BASE_DIR, "avls_defaults.json")
 
 # ── Mode identifiers ──────────────────────────────────────────────────────────
 M_SYNC    = "screen_sync"
 M_MUSIC   = "music_sync"
 M_SOLID   = "solid"
 M_BREATHE = "breathing"
-M_RAINBOW = "rainbow"
-M_STROBE  = "strobe"
 M_WAVE    = "wave"
 M_CANDLE  = "candle"
 
@@ -32,14 +35,12 @@ MODE_LABEL = {
     M_MUSIC:   "Music Sync",
     M_SOLID:   "Solid Color",
     M_BREATHE: "Breathing",
-    M_RAINBOW: "Rainbow Cycle",
-    M_STROBE:  "Strobe",
     M_WAVE:    "Color Wave",
     M_CANDLE:  "Candlelight",
 }
 
-EFFECT_MODES = [M_BREATHE, M_RAINBOW, M_STROBE, M_WAVE, M_CANDLE]
-LED_MODES    = [M_SYNC, M_MUSIC, M_SOLID] + EFFECT_MODES
+EFFECT_MODES = [M_SOLID, M_BREATHE, M_WAVE, M_CANDLE]
+LED_MODES    = [M_SYNC, M_MUSIC] + EFFECT_MODES
 
 # ── Thread lock ───────────────────────────────────────────────────────────────
 _lock = threading.Lock()
@@ -85,7 +86,6 @@ _S: dict = {
     # Effects
     "wave_colors":     [[255, 0, 80], [0, 180, 255], [255, 160, 0]],
     "breathe_rainbow": False,
-    "strobe_rainbow":  False,
 
     # Color history
     "color_history":   [],
@@ -111,7 +111,7 @@ _S: dict = {
     # Scenes
     "scenes": {
         "Chill":  {"mode": M_BREATHE, "color": [0, 255, 140],  "brightness": 50,  "speed": 25},
-        "Party":  {"mode": M_RAINBOW, "color": [255, 0, 80],   "brightness": 100, "speed": 80},
+        "Party":  {"mode": M_BREATHE, "color": [255, 0, 80],   "brightness": 100, "speed": 80},
         "Focus":  {"mode": M_SOLID,   "color": [255, 200, 80], "brightness": 65,  "speed": 50},
         "Cinema": {"mode": M_SYNC,    "color": [0, 0, 0],      "brightness": 35,  "speed": 50},
         "Night":  {"mode": M_SOLID,   "color": [255, 40, 0],   "brightness": 8,   "speed": 50},
@@ -144,13 +144,35 @@ def _persist():
         pass
 
 
-def load_settings():
-    """Merge saved settings from disk into ``_S`` at startup."""
+def save_as_defaults() -> bool:
+    """Save current settings as the user's persistent defaults."""
     try:
-        if os.path.exists(SETTINGS_PATH):
-            with open(SETTINGS_PATH) as f:
-                data = json.load(f)
-            with _lock:
-                _S.update(data)
+        with _lock:
+            snap = dict(_S)
+        with open(DEFAULTS_PATH, "w") as f:
+            json.dump(snap, f, indent=2)
+        _persist()
+        return True
     except Exception:
-        pass
+        return False
+
+
+def load_settings():
+    """Merge user defaults and saved settings from disk into ``_S`` at startup."""
+    for path in (DEFAULTS_PATH, SETTINGS_PATH):
+        try:
+            if os.path.exists(path):
+                with open(path) as f:
+                    data = json.load(f)
+                with _lock:
+                    _S.update(data)
+        except Exception:
+            pass
+    # Migrate removed modes if present in older settings files
+    with _lock:
+        if _S.get("mode") == "rainbow":
+            _S["mode"] = M_BREATHE
+            _S["breathe_rainbow"] = True
+        elif _S.get("mode") not in LED_MODES:
+            _S["mode"] = M_SOLID
+        _S.pop("strobe_rainbow", None)
