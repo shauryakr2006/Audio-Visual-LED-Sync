@@ -27,7 +27,8 @@ from color_utils import (WIN_ACCENT, apply_color_temp, apply_dark_titlebar,
 from config import (EFFECT_MODES, LED_MODES, M_BREATHE, M_CANDLE, M_MUSIC,
                     M_SOLID, M_SYNC, M_WAVE,
                     MODE_LABEL, gs, save_as_defaults, ss)
-from hotkeys import hotkeys_ok
+from effects import trigger_crossfade
+import hotkeys as _hotkeys_mod
 from onboarding import OnboardingWizard
 
 # ── Convenience alias so the legacy name works inside this file ───────────────
@@ -337,6 +338,8 @@ class GestoBridge(tk.Tk):
         self._show_panel(m)
         if m == "presets":
             self._refresh_presets_list()
+        elif m == "settings":
+            self._refresh_hk_status()
 
     def _show_panel(self, m: str):
         for p in self._panels.values():
@@ -351,7 +354,9 @@ class GestoBridge(tk.Tk):
         self._refresh_on_btn()
 
     def _refresh_on_btn(self):
-        if self._on.get():
+        on = bool(gs("strip_on"))
+        self._on.set(on)
+        if on:
             self._on_btn.config(text="  ON  ", bg=C["accent"], fg="#000")
         else:
             self._on_btn.config(text=" OFF  ", bg=C["panel3"], fg=C["dim"])
@@ -838,13 +843,18 @@ class GestoBridge(tk.Tk):
         except tk.TclError:
             pass
 
-    def _apply_solid(self, rgb):
-        ss("color", rgb); h = _hex(*rgb)
+    def _sync_color_ui(self, rgb):
+        """Sync Solid & Breathing colour swatches/labels without pushing history."""
+        h = _hex(*rgb)
         try:
             self._sol_sw.config(bg=h); self._sol_hex.config(text=h)
         except (AttributeError, tk.TclError):
             pass
         self._sync_shared(rgb)
+
+    def _apply_solid(self, rgb):
+        ss("color", rgb)
+        self._sync_color_ui(rgb)
         push_color_history(rgb)
 
     # ══════════════════════════════════════════════════════════════════════════
@@ -1008,9 +1018,11 @@ class GestoBridge(tk.Tk):
     def _apply_scene(self, data: dict):
         mode = data.get("mode", M_SOLID); col = data.get("color", [0, 255, 140])
         br   = data.get("brightness", 75); spd = data.get("speed", 50)
+        trigger_crossfade(0.32)
         ss("mode", mode); ss("color", col); ss("brightness", br); ss("speed", spd)
         self._br.set(br);  self._br_lbl.config(text=f"{br}%")
         self._spd.set(spd); self._spd_lbl.config(text=f"{spd}%")
+        self._sync_color_ui(col)
         self._select_mode(mode)
 
     def _save_scene(self, _=None):
@@ -1248,10 +1260,9 @@ class GestoBridge(tk.Tk):
 
         # ── Global Hotkeys ────────────────────────────────────────────────────
         self._section(p, "GLOBAL HOTKEYS", pady=(18, 4))
-        hk_col = C["accent"] if hotkeys_ok else C["acc2"]
-        tk.Label(p,
-                 text=f"Status: {'Registered ✓' if hotkeys_ok else 'Not registered (may need admin)'}",
-                 font=FS, bg=C["bg"], fg=hk_col).pack(anchor=tk.W)
+        self._hk_status_lbl = tk.Label(p, text="", font=FS, bg=C["bg"])
+        self._hk_status_lbl.pack(anchor=tk.W)
+        self._refresh_hk_status()
         hk_frame = tk.Frame(p, bg=C["bg"]); hk_frame.pack(anchor=tk.W, pady=(6, 0))
         for hk, desc in [
             ("Ctrl+Alt+G",  "Toggle strip on/off"),
@@ -1349,6 +1360,12 @@ class GestoBridge(tk.Tk):
         self._at_btn.pack(side=tk.LEFT)
         self._at_btn.bind("<Button-1>", self._toggle_at)
         self._refresh_at_btn()
+
+        self._ar_on  = tk.BooleanVar(value=gs("auto_restore"))
+        self._ar_btn = tk.Label(at_row, text="", font=FL, cursor="hand2", padx=6, pady=4)
+        self._ar_btn.pack(side=tk.LEFT, padx=(10, 0))
+        self._ar_btn.bind("<Button-1>", self._toggle_ar)
+        self._refresh_ar_btn()
         self._at_status = tk.Label(p, text="", font=FS, bg=C["bg"], fg=C["dim"])
         self._at_status.pack(anchor=tk.W)
         self._update_at_status()
@@ -1442,6 +1459,16 @@ class GestoBridge(tk.Tk):
                 triggers.pop(idx); ss("custom_triggers", triggers)
                 self._refresh_custom_triggers()
 
+    def _refresh_hk_status(self):
+        ok = _hotkeys_mod.hotkeys_ok
+        try:
+            self._hk_status_lbl.config(
+                text=f"Status: {'Registered ✓' if ok else 'Not registered (may need admin)'}",
+                fg=C["accent"] if ok else C["acc2"],
+            )
+        except (AttributeError, tk.TclError):
+            pass
+
     # ── Settings button helpers ───────────────────────────────────────────────
     def _toggle_startup(self, _=None):
         new_val = not self._startup_var.get()
@@ -1484,6 +1511,18 @@ class GestoBridge(tk.Tk):
         try:
             self._at_btn.config(text=" ENABLED " if on else " ENABLE ",
                                  bg=C["accent"] if on else C["panel3"],
+                                 fg="#000" if on else C["dim"])
+        except (AttributeError, tk.TclError): pass
+
+    def _toggle_ar(self, _=None):
+        v = not self._ar_on.get(); self._ar_on.set(v); ss("auto_restore", v)
+        self._refresh_ar_btn()
+
+    def _refresh_ar_btn(self):
+        on = self._ar_on.get()
+        try:
+            self._ar_btn.config(text=" RESTORE PREV: ON " if on else " RESTORE PREV: OFF ",
+                                 bg=C["acc3"] if on else C["panel3"],
                                  fg="#000" if on else C["dim"])
         except (AttributeError, tk.TclError): pass
 

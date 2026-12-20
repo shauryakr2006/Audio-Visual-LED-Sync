@@ -647,27 +647,9 @@ async def tick_music(client):
     _vu_data[1] = float(_band_smooth[2] + _band_smooth[3]) / 2   # mids
     _vu_data[2] = float(_band_smooth[4] + _band_smooth[5]) / 2   # high
 
-    # Update Digital Twin preview + apply white-balance & colour-temperature gains
-    state.set_live_rgb(r, g, b)
-    from color_utils import clip255
-    r2 = r * gs("wb_r") * gs("ct_r")
-    g2 = g * gs("wb_g") * gs("ct_g")
-    b2 = b * gs("wb_b") * gs("ct_b")
-    from config import WRITE_UUID
-    t0 = time.perf_counter()
-    try:
-        wrote = await client.write_gatt_char(
-            WRITE_UUID,
-            bytearray([0x7e, 0x00, 0x05, 0x03,
-                       clip255(r2), clip255(g2), clip255(b2),
-                       0x00, 0xef]),
-            response=False,
-        )
-        if wrote is not False:
-            state.record_ble_write((time.perf_counter() - t0) * 1000.0, True)
-    except Exception:
-        state.record_ble_write(0.0, False)
-        raise
+    # Crossfade, Digital Twin preview, WB/CT gains & BLE write
+    from effects import write_rgb
+    await write_rgb(client, r, g, b)
     await asyncio.sleep(0.025)
 
 

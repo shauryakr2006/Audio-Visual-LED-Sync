@@ -16,7 +16,8 @@ import state
 from audio_engine import start_audio, stop_audio, tick_music
 from config import (M_MUSIC, M_SYNC, gs,
                     M_BREATHE, M_CANDLE, M_SOLID, M_WAVE)
-from effects import tick_breathe, tick_candle, tick_solid, tick_wave
+from effects import (is_crossfading, tick_breathe, tick_candle,
+                     tick_solid, tick_wave, trigger_crossfade, write_rgb)
 from screen_sync import close_mss, init_mss, tick_sync
 
 # ── Strip auto-recognition ────────────────────────────────────────────────────
@@ -84,32 +85,37 @@ class _NullClient:
         return False
 
 
-async def _step_mode(client, prev_mode: str | None) -> str:
-    """Sync audio engine on mode change and run one tick for the active mode."""
+async def _step_mode(client, prev_mode: str | None, prev_on: bool | None = None) -> tuple[str, bool]:
+    """Sync audio engine on mode change, trigger crossfades, and run one tick."""
     mode = gs("mode")
+    strip_on = bool(gs("strip_on"))
+
     if mode != prev_mode:
+        if prev_mode is not None:
+            trigger_crossfade(0.32)
         if prev_mode == M_MUSIC:
             stop_audio()
         if mode == M_MUSIC:
             start_audio()
         prev_mode = mode
 
+    if prev_on is not None and strip_on != prev_on:
+        trigger_crossfade(0.32)
+
     if state._flash_test_req and getattr(client, "is_connected", False):
         state._flash_test_req = False
-        from effects import _write
         for col in ((255, 255, 255), (0, 255, 140), (255, 255, 255), (0, 0, 0)):
-            await _write(client, *col)
+            await write_rgb(client, *col)
             await asyncio.sleep(0.18)
-        return prev_mode
+        return prev_mode, strip_on
 
-    if not gs("strip_on"):
-        from effects import _write
-        await _write(client, 0, 0, 0)
-        await asyncio.sleep(0.10)
-        return prev_mode
+    if not strip_on:
+        await write_rgb(client, 0, 0, 0)
+        await asyncio.sleep(0.025 if is_crossfading() else 0.10)
+        return prev_mode, strip_on
 
     await _TICKS.get(mode, tick_solid)(client)
-    return prev_mode
+    return prev_mode, strip_on
 
 
 async def _ble_engine():
@@ -118,6 +124,7 @@ async def _ble_engine():
     init_mss()
     retry       = 2.0
     prev_mode   = None
+    prev_on     = None
     null_client = _NullClient()
 
     while state._running:
@@ -130,7 +137,7 @@ async def _ble_engine():
                     state._status_cb("connected")
 
                 while state._running and client.is_connected and gs("mac_address") == target_mac:
-                    prev_mode = await _step_mode(client, prev_mode)
+                    prev_mode, prev_on = await _step_mode(client, prev_mode, prev_on)
 
         except Exception:
             pass   # BleakError, OSError, etc. — retry below
@@ -142,7 +149,7 @@ async def _ble_engine():
             # Keep Digital Twin & audio visualizer alive in Preview Mode while waiting
             deadline = time.monotonic() + retry
             while state._running and time.monotonic() < deadline and gs("mac_address") == target_mac:
-                prev_mode = await _step_mode(null_client, prev_mode)
+                prev_mode, prev_on = await _step_mode(null_client, prev_mode, prev_on)
             retry = min(retry * 1.5, 30.0)
 
     stop_audio()

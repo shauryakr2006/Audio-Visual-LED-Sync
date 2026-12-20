@@ -90,6 +90,7 @@ _S: dict = {
     # Color history
     "color_history":   [],
     "auto_trigger":    False,
+    "auto_restore":    True,
     "auto_vlc":        True,
     "auto_spotify":    True,
 
@@ -128,12 +129,29 @@ def gs(key):
         return _S[key]
 
 
+_persist_timer: threading.Timer | None = None
+_persist_timer_lock = threading.Lock()
+
+
+def persist_debounced(delay: float = 0.5) -> None:
+    """Schedule a disk write after *delay* seconds, cancelling any pending write."""
+    global _persist_timer
+    with _persist_timer_lock:
+        if _persist_timer is not None:
+            _persist_timer.cancel()
+        _persist_timer = threading.Timer(delay, _persist)
+        _persist_timer.daemon = True
+        _persist_timer.start()
+
+
 def ss(key, val, save: bool = True):
-    """Set setting (thread-safe) and optionally persist to disk."""
+    """Set setting (thread-safe) and persist immediately or debounced."""
     with _lock:
         _S[key] = val
     if save:
         _persist()
+    else:
+        persist_debounced()
 
 
 def _persist():
