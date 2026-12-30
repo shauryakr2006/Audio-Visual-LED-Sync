@@ -48,6 +48,8 @@ def main():
     # ── 4. Create Tk window and expose it to all threads ─────────────────────
     app = GestoBridge()
     state._app = app
+    if "--minimized" in sys.argv:
+        app.hide()
 
     # ── 5. Start tray NOW — state._app is set, callbacks won't race ──────────
     tray.run_detached()

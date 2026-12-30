@@ -214,6 +214,8 @@ def startup_set(enable: bool):
                     exe = sys.executable
                 entry = os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.pyw")
                 val = f'"{exe}" "{entry}"'
+            if gs("start_minimized"):
+                val += " --minimized"
             winreg.SetValueEx(key, _APP_NAME, 0, winreg.REG_SZ, val)
         else:
             try:

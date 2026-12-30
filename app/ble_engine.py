@@ -136,7 +136,9 @@ async def _ble_engine():
                 if state._status_cb:
                     state._status_cb("connected")
 
-                while state._running and client.is_connected and gs("mac_address") == target_mac:
+                while (state._running and client.is_connected
+                       and gs("mac_address") == target_mac
+                       and not state._reconnect_req):
                     prev_mode, prev_on = await _step_mode(client, prev_mode, prev_on)
 
         except Exception:
@@ -146,11 +148,21 @@ async def _ble_engine():
         if state._status_cb:
             state._status_cb("disconnected")
         if state._running:
-            # Keep Digital Twin & audio visualizer alive in Preview Mode while waiting
-            deadline = time.monotonic() + retry
-            while state._running and time.monotonic() < deadline and gs("mac_address") == target_mac:
-                prev_mode, prev_on = await _step_mode(null_client, prev_mode, prev_on)
-            retry = min(retry * 1.5, 30.0)
+            if state._reconnect_req:
+                state._reconnect_req = False
+                retry = 2.0
+            else:
+                # Keep Digital Twin & audio visualizer alive in Preview Mode while waiting
+                deadline = time.monotonic() + retry
+                while (state._running and time.monotonic() < deadline
+                       and gs("mac_address") == target_mac
+                       and not state._reconnect_req):
+                    prev_mode, prev_on = await _step_mode(null_client, prev_mode, prev_on)
+                if state._reconnect_req:
+                    state._reconnect_req = False
+                    retry = 2.0
+                else:
+                    retry = min(retry * 1.5, 30.0)
 
     stop_audio()
     close_mss()

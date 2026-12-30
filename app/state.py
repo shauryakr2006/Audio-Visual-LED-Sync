@@ -35,6 +35,7 @@ _pkt_rate: float = 0.0
 _pkt_drops: int = 0
 _pkt_times: list[float] = []
 _flash_test_req: bool = False
+_reconnect_req: bool = False
 
 
 def set_live_rgb(r: float, g: float, b: float) -> None:

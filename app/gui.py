@@ -134,9 +134,18 @@ class GestoBridge(tk.Tk):
                 txt += f"  ⚠ {drops}"
             self._stat.set(txt)
             self._stat_lbl.config(fg=C["accent"])
+        elif state._reconnect_req:
+            self._stat.set("● Reconnecting…")
+            self._stat_lbl.config(fg=C["accent"])
         else:
             self._stat.set("● Preview Mode (No Strip)")
             self._stat_lbl.config(fg=C["acc3"])
+
+    def _reconnect_ble(self, _=None):
+        """Request an immediate BLE reconnect (cancels backoff wait)."""
+        state._reconnect_req = True
+        self._stat.set("● Reconnecting…")
+        self._stat_lbl.config(fg=C["accent"])
 
     def _poll_ble(self):
         self._refresh_telemetry_pill()
@@ -161,11 +170,19 @@ class GestoBridge(tk.Tk):
         tk.Label(hdr, text=" v4.0", font=FS, bg=C["panel"],
                  fg=C["dim"]).pack(side=tk.LEFT, pady=18)
 
-        # Live Health / Telemetry Pill (clickable → Hardware Settings)
+        # Reconnect button + Live Health / Telemetry Pill
+        reconn_btn = tk.Label(hdr, text=" ↻ Reconnect ", font=FS,
+                              bg=C["panel3"], fg=C["text"], cursor="hand2",
+                              padx=8, pady=4)
+        reconn_btn.pack(side=tk.RIGHT, padx=(0, 16), pady=12)
+        reconn_btn.bind("<Button-1>", self._reconnect_ble)
+        reconn_btn.bind("<Enter>", lambda _e: reconn_btn.config(fg=C["accent"]))
+        reconn_btn.bind("<Leave>", lambda _e: reconn_btn.config(fg=C["text"]))
+
         pill = tk.Frame(hdr, bg=C["panel2"], padx=10, pady=4,
                         highlightthickness=1, highlightbackground=C["border"],
                         cursor="hand2")
-        pill.pack(side=tk.RIGHT, padx=16, pady=10)
+        pill.pack(side=tk.RIGHT, padx=(0, 8), pady=10)
         self._stat_lbl = tk.Label(pill, textvariable=self._stat, font=FS,
                                   bg=C["panel2"], fg=C["dim"], cursor="hand2")
         self._stat_lbl.pack()
@@ -1288,6 +1305,14 @@ class GestoBridge(tk.Tk):
         self._su_status = tk.Label(su_row, text="", font=FS, bg=C["bg"], fg=C["dim"])
         self._su_status.pack(side=tk.LEFT, padx=12)
         self._refresh_su_status()
+        self._start_min_var = tk.BooleanVar(value=gs("start_minimized"))
+        sm_row = tk.Frame(p, bg=C["bg"]); sm_row.pack(anchor=tk.W, pady=(6, 0))
+        self._sm_btn = tk.Label(sm_row, text="", font=FL, cursor="hand2", padx=4, pady=4)
+        self._sm_btn.pack(side=tk.LEFT)
+        self._sm_btn.bind("<Button-1>", self._toggle_start_min)
+        self._refresh_sm_btn()
+        tk.Label(sm_row, text="Start minimized on boot", font=FS,
+                 bg=C["bg"], fg=C["dim"]).pack(side=tk.LEFT, padx=12)
 
         # ── Close behaviour ───────────────────────────────────────────────────
         self._section(p, "CLOSE BUTTON BEHAVIOUR", pady=(18, 4))
@@ -1488,6 +1513,22 @@ class GestoBridge(tk.Tk):
         try:
             self._su_status.config(text="Registry key written ✓" if actual else "",
                                    fg=C["dim"])
+        except (AttributeError, tk.TclError): pass
+
+    def _toggle_start_min(self, _=None):
+        new_val = not self._start_min_var.get()
+        self._start_min_var.set(new_val)
+        ss("start_minimized", new_val)
+        if startup_get():
+            startup_set(True)
+        self._refresh_sm_btn()
+
+    def _refresh_sm_btn(self):
+        on = self._start_min_var.get()
+        try:
+            self._sm_btn.config(text=" ENABLED " if on else "  ENABLE  ",
+                                bg=C["accent"] if on else C["panel3"],
+                                fg="#000" if on else C["dim"])
         except (AttributeError, tk.TclError): pass
 
     def _toggle_schedule(self, _=None):

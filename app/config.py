@@ -99,6 +99,7 @@ _S: dict = {
 
     # Startup
     "startup_with_windows": False,
+    "start_minimized":      True,
     "close_to_tray":        True,   # minimize to tray on window close
     "onboarding_done":      False,
 
