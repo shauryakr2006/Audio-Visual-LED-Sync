@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw
 import pystray
 
 import state
+import wiz_sync
 from config import LED_MODES, MODE_LABEL, gs, ss, _persist
 
 
@@ -71,6 +72,11 @@ def _tray_toggle(icon, item):
     _with_app(lambda app: app._refresh_on_btn())
 
 
+def _tray_wiz(icon, item):
+    wiz_sync.set_enabled(not gs("wiz_enabled"))
+    _with_app(lambda app: app._refresh_wiz_btn())
+
+
 def _tray_quit(icon, item):
     """Shut down cleanly: stop BLE loop → destroy Tk → stop tray icon."""
     state._running = False
@@ -103,12 +109,14 @@ def build_tray() -> pystray.Icon:
     return pystray.Icon(
         "Audio-Visual-LED-Sync",
         _tray_img(),
-        "Audio-Visual-LED-Sync v4.0",
+        "Audio-Visual-LED-Sync v4.5",
         menu=pystray.Menu(
             pystray.MenuItem("Open Control Panel", _tray_open, default=True),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Mode", mode_menu),
             pystray.MenuItem("Toggle Strip", _tray_toggle),
+            pystray.MenuItem("Sync WiZ Bulb", _tray_wiz,
+                             checked=lambda item: bool(gs("wiz_enabled"))),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", _tray_quit),
         ),

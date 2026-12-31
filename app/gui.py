@@ -30,6 +30,7 @@ from config import (EFFECT_MODES, LED_MODES, M_BREATHE, M_CANDLE, M_MUSIC,
 from effects import trigger_crossfade
 import hotkeys as _hotkeys_mod
 from onboarding import OnboardingWizard
+import wiz_sync
 
 # ── Convenience alias so the legacy name works inside this file ───────────────
 _hex = rgb_to_hex
@@ -167,7 +168,7 @@ class GestoBridge(tk.Tk):
                  fg=C["accent"]).pack(side=tk.LEFT, padx=(18, 2), pady=12)
         tk.Label(hdr, text="SYNC", font=FT, bg=C["panel"],
                  fg=C["text"]).pack(side=tk.LEFT, pady=12)
-        tk.Label(hdr, text=" v4.0", font=FS, bg=C["panel"],
+        tk.Label(hdr, text=" v4.5", font=FS, bg=C["panel"],
                  fg=C["dim"]).pack(side=tk.LEFT, pady=18)
 
         # Reconnect button + Live Health / Telemetry Pill
@@ -1184,6 +1185,58 @@ class GestoBridge(tk.Tk):
 
         scan_btn.bind("<Button-1>", _start_scan)
 
+        # ── WiZ Bulb (Philips A60 LAN Sync) ───────────────────────────────────
+        self._section(p, "WIZ BULB (PHILIPS A60)", pady=(18, 4))
+        tk.Label(p, text="Optional local UDP sync (port 38899). Google Home keeps working.",
+                 font=FS, bg=C["bg"], fg=C["dim"]).pack(anchor=tk.W, pady=(0, 6))
+        wiz_row = tk.Frame(p, bg=C["bg"]); wiz_row.pack(anchor=tk.W)
+        self._wiz_btn = tk.Label(wiz_row, text="", font=FL, cursor="hand2", padx=4, pady=4)
+        self._wiz_btn.pack(side=tk.LEFT)
+        self._wiz_btn.bind("<Button-1>", self._toggle_wiz)
+        self._refresh_wiz_btn()
+
+        tk.Label(wiz_row, text="IP:", font=FS, bg=C["bg"],
+                 fg=C["dim"]).pack(side=tk.LEFT, padx=(12, 4))
+        self._wiz_ip_var = tk.StringVar(value=gs("wiz_ip"))
+        wiz_ip_ent = tk.Entry(wiz_row, textvariable=self._wiz_ip_var, font=FM, width=16,
+                              bg=C["panel2"], fg=C["text"], insertbackground=C["accent"],
+                              relief=tk.FLAT)
+        wiz_ip_ent.pack(side=tk.LEFT, padx=(0, 8))
+        wiz_ip_ent.bind("<FocusOut>", lambda e: ss("wiz_ip", self._wiz_ip_var.get().strip()))
+        wiz_ip_ent.bind("<Return>",   lambda e: ss("wiz_ip", self._wiz_ip_var.get().strip()))
+
+        wiz_disc_btn = tk.Label(wiz_row, text=" Discover ", font=FL,
+                                bg=C["panel3"], fg=C["accent"], cursor="hand2", padx=8, pady=3)
+        wiz_disc_btn.pack(side=tk.LEFT)
+        self._wiz_status = tk.Label(p, text="", font=FS, bg=C["bg"], fg=C["dim"])
+        self._wiz_status.pack(anchor=tk.W, pady=(4, 0))
+
+        def _discover_wiz(_=None):
+            wiz_disc_btn.config(text=" Searching… ", fg=C["dim"])
+            self._wiz_status.config(text="Broadcasting on local Wi-Fi…", fg=C["dim"])
+
+            def _worker():
+                bulbs = wiz_sync.discover()
+
+                def _done():
+                    wiz_disc_btn.config(text=" Discover ", fg=C["accent"])
+                    if not bulbs:
+                        self._wiz_status.config(
+                            text="No WiZ bulbs found. Check Wi-Fi & Local Communication in WiZ app.",
+                            fg=C["acc2"],
+                        )
+                        return
+                    self._wiz_ip_var.set(bulbs[0]["ip"])
+                    ss("wiz_ip", bulbs[0]["ip"])
+                    ips = ", ".join(b["ip"] for b in bulbs)
+                    self._wiz_status.config(text=f"Found: {ips}", fg=C["accent"])
+
+                self.after(0, _done)
+
+            threading.Thread(target=_worker, daemon=True, name="WiZDiscover").start()
+
+        wiz_disc_btn.bind("<Button-1>", _discover_wiz)
+
         # ── Default Settings ──────────────────────────────────────────────────
         self._section(p, "DEFAULT SETTINGS", pady=(18, 4))
         tk.Label(p, text="Save your current mode, colours, brightness, and settings as the app default.",
@@ -1288,6 +1341,7 @@ class GestoBridge(tk.Tk):
             ("Ctrl+Alt+↑",  "Brightness +10 %"),
             ("Ctrl+Alt+↓",  "Brightness −10 %"),
             ("Ctrl+Alt+V",  "Paste clipboard hex color to strip"),
+            ("Ctrl+Alt+B",  "Toggle WiZ bulb sync on/off"),
         ]:
             row = tk.Frame(hk_frame, bg=C["bg"]); row.pack(anchor=tk.W, pady=1)
             tk.Label(row, text=hk, font=FL, bg=C["bg"],
@@ -1529,6 +1583,18 @@ class GestoBridge(tk.Tk):
             self._sm_btn.config(text=" ENABLED " if on else "  ENABLE  ",
                                 bg=C["accent"] if on else C["panel3"],
                                 fg="#000" if on else C["dim"])
+        except (AttributeError, tk.TclError): pass
+
+    def _toggle_wiz(self, _=None):
+        wiz_sync.set_enabled(not gs("wiz_enabled"))
+        self._refresh_wiz_btn()
+
+    def _refresh_wiz_btn(self):
+        on = bool(gs("wiz_enabled"))
+        try:
+            self._wiz_btn.config(text=" ENABLED " if on else "  ENABLE  ",
+                                 bg=C["accent"] if on else C["panel3"],
+                                 fg="#000" if on else C["dim"])
         except (AttributeError, tk.TclError): pass
 
     def _toggle_schedule(self, _=None):

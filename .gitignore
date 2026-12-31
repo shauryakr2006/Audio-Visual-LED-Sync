@@ -13,3 +13,6 @@ Audio-Visual-LED-Sync.exe
 # User runtime settings
 avls_settings.json
 avls_defaults.json
+
+# Local agent context (not committed)
+AGENT_CONTEXT.md

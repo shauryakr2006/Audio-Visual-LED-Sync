@@ -11,6 +11,7 @@ Hotkeys:
   Ctrl+Alt+↑    Brightness +10 %
   Ctrl+Alt+↓    Brightness −10 %
   Ctrl+Alt+V    Paste clipboard hex colour
+  Ctrl+Alt+B    Toggle WiZ bulb sync on/off
 """
 
 from __future__ import annotations
@@ -20,11 +21,13 @@ import ctypes.wintypes
 import time
 
 import state
+import wiz_sync
 from config import LED_MODES, gs, ss
 
 # ── Win32 constants ───────────────────────────────────────────────────────────
 MOD_CTRL  = 0x0002
 MOD_ALT   = 0x0001
+VK_B      = 0x42
 VK_G      = 0x47
 VK_M      = 0x4D
 VK_RIGHT  = 0x27
@@ -48,6 +51,7 @@ def hotkey_thread():
         user32.RegisterHotKey(None, 4, mod, VK_UP)
         user32.RegisterHotKey(None, 5, mod, VK_DOWN)
         user32.RegisterHotKey(None, 6, mod, VK_V)
+        user32.RegisterHotKey(None, 7, mod, VK_B)
         hotkeys_ok = True
 
         msg = ctypes.wintypes.MSG()
@@ -62,7 +66,7 @@ def hotkey_thread():
     finally:
         try:
             u = ctypes.windll.user32
-            for i in range(1, 7):
+            for i in range(1, 8):
                 u.UnregisterHotKey(None, i)
         except Exception:
             pass
@@ -106,3 +110,8 @@ def _dispatch(wid: int):
     elif wid == 6:   # paste clipboard colour
         if app:
             app.after(0, app._paste_clipboard_color)
+
+    elif wid == 7:   # toggle WiZ bulb sync
+        wiz_sync.set_enabled(not gs("wiz_enabled"))
+        if app:
+            app.after(0, app._refresh_wiz_btn)

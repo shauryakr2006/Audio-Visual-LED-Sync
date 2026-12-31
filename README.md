@@ -1,4 +1,4 @@
-# Audio-Visual-LED-Sync (v4.0) 🎨✨
+# Audio-Visual-LED-Sync (v4.5) 🎨✨
 
 > **Sync your RGB LED strip to music, screen content, and dynamic effects with real-time responsiveness.**
 
@@ -13,8 +13,20 @@ Transform any compatible Bluetooth Low Energy (BLE) RGB LED strip into an immers
 - **🎶 Music Sync (Prism Engine)** — Reacts to system audio via WASAPI loopback with beat detection, spectral analysis, BPM phase rotation, and Spotify album-art colour extraction.
 - **🎨 Effects** — Solid Color, Breathing (with optional Rainbow Cycle toggle), Color Wave, and Candlelight.
 - **⚡ Advanced Controls** — White balance tuning, colour temperature (Kelvin), custom presets, and **Make Default** to persist your preferred configuration across restarts.
-- **🎬 Automation** — Auto-trigger modes based on running apps (VLC, Spotify, or custom processes) and set night schedules.
-- **⌨️ Global Hotkeys & System Tray** — Control your lights without opening the app window.
+- **💡 Philips A60 WiZ Bulb Sync** — Optional local UDP sync (port `38899`, zero cloud) with auto-discovery, dedicated white LED handling, and automatic save/restore of the bulb's previous state when toggled. Google Home and the WiZ app keep working normally.
+- **🎬 Automation** — Auto-trigger modes based on running apps (VLC, Spotify, or custom processes), night schedules, and **Start minimized on boot** (enabled by default).
+- **⌨️ Global Hotkeys & System Tray** — Control your lights and WiZ sync without opening the app window.
+
+### Global Hotkeys
+
+| Hotkey | Action |
+| :--- | :--- |
+| `Ctrl+Alt+G` | Toggle strip on/off |
+| `Ctrl+Alt+M` | Open control panel |
+| `Ctrl+Alt+→` | Cycle to next mode |
+| `Ctrl+Alt+↑` / `↓` | Brightness +10 % / −10 % |
+| `Ctrl+Alt+V` | Paste clipboard hex colour |
+| `Ctrl+Alt+B` | Toggle WiZ bulb sync on/off (restores previous bulb state) |
 
 ---
 

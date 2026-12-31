@@ -15,6 +15,7 @@ import random
 import time
 
 import state
+import wiz_sync
 from color_utils import clip255
 from config import WRITE_UUID, gs
 
@@ -57,6 +58,12 @@ async def write_rgb(client, r: float, g: float, b: float):
 
     _last_raw_rgb = (r, g, b)
     state.set_live_rgb(r, g, b)
+    # WiZ bulb uses its own calibrated diodes, so skip the strip's wb_* gains
+    wiz_sync.send_rgb(
+        clip255(r * gs("ct_r")),
+        clip255(g * gs("ct_g")),
+        clip255(b * gs("ct_b")),
+    )
     r8 = clip255(r * gs("wb_r") * gs("ct_r"))
     g8 = clip255(g * gs("wb_g") * gs("ct_g"))
     b8 = clip255(b * gs("wb_b") * gs("ct_b"))

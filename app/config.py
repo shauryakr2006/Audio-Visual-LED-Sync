@@ -103,6 +103,10 @@ _S: dict = {
     "close_to_tray":        True,   # minimize to tray on window close
     "onboarding_done":      False,
 
+    # WiZ Bulb (Philips A60 LAN sync)
+    "wiz_enabled":          False,
+    "wiz_ip":               "",
+
     # Schedule / Night mode
     "schedule_enabled":     False,
     "schedule_night_start": "22:00",
